@@ -44,7 +44,7 @@ alias :q='exit'
 alias python='python3'
 alias cls='clear'
 alias cat='bat'
-export BAT_THEME="ansi"   # use the terminal (cccru) colours
+export BAT_THEME="ansi" # use the terminal (cccru) colours
 alias vi='hx'
 alias vim='hx'
 alias nvim='hx'
@@ -56,14 +56,14 @@ fastfetch
 
 # opam's switch (OCaml, dune, merlin...) on PATH. On Alpine all OCaml tools
 # come from opam, none from apk.
-[[ -r "$HOME/.opam/opam-init/init.zsh" ]] && source "$HOME/.opam/opam-init/init.zsh" >/dev/null 2>&1
+[[ -r "$HOME/.opam/config" ]] && eval "$(opam env --shell=zsh)"  # not init.zsh: it skips PATH if OPAM_SWITCH_PREFIX is inherited
 
 # zsh-autosuggestions and zsh-syntax-highlighting (syntax highlighting last).
 # Guix, then Debian/Ubuntu (/usr/share), then Alpine (/usr/share/zsh/plugins),
 # then FreeBSD (/usr/local/share).
 for _plugin in zsh-autosuggestions zsh-syntax-highlighting; do
   for _dir in "$HOME/.guix-home/profile/share/zsh/plugins/$_plugin" "/usr/share/$_plugin" \
-              "/usr/share/zsh/plugins/$_plugin" "/usr/local/share/$_plugin"; do
+    "/usr/share/zsh/plugins/$_plugin" "/usr/local/share/$_plugin"; do
     if [[ -r "$_dir/$_plugin.zsh" ]]; then
       source "$_dir/$_plugin.zsh"
       break

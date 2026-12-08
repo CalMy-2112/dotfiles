@@ -1,0 +1,179 @@
+#!/usr/bin/env bash
+# nightlight-x11 - warm screen tint for X11 (xmonad on the gram).
+# The same commands and values as bin/nightlight (Hyprland, wlsunset) and the
+# Qubes i3 version, but with redshift (X11 RandR gamma).
+# bin/nightlight runs this script on X11 (DISPLAY set, no WAYLAND_DISPLAY),
+# so the command is "nightlight" everywhere.
+#
+#   nightlight on       warm now, until you turn it off
+#   nightlight off      normal colors
+#   nightlight auto     warm from SUNSET to SUNRISE, normal colors in the day
+#   nightlight toggle   warm now -> off, not warm now -> on   (Super+n)
+#   nightlight init     auto mode, used once at login (xmonad/autostart.sh)
+#   nightlight status   prints true if the screen is warm now
+#   nightlight xmobar   the bar item (xmobar/status.sh); left click: toggle,
+#                       right click: auto
+#
+# Install on Alpine: doas apk add redshift (community, 1.12). Not gammastep:
+# in Alpine 3.24 it is only in edge/testing.
+#
+# "on" and "auto" both keep one redshift process running (on = day and night
+# temperature both WARM). No process = normal colors. redshift sets the gamma
+# again every few seconds, so the tint comes back if something resets it.
+# Files: $XDG_RUNTIME_DIR/nightlight-* (state, redshift config, redshift log).
+set -u
+
+WARM=2700        # Kelvin. A lower value is warmer.
+SUNSET=20:00     # start of the warm period in auto mode (HH:MM)
+SUNRISE=06:00    # end of the warm period in auto mode (HH:MM)
+FADE=30          # minutes of slow change after SUNSET and before SUNRISE
+
+uid=$(id -u)
+RUN="${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}/nightlight-$uid}"
+# shellcheck disable=SC2174  # only the last folder is new (the /tmp fallback)
+mkdir -p -m 700 "$RUN" 2>/dev/null
+STATE_FILE="$RUN/nightlight-state"
+CONF="$RUN/nightlight-redshift.conf"
+LOG="$RUN/nightlight-redshift.log"
+
+say() {
+  echo "nightlight: $*" >&2
+  command -v notify-send >/dev/null 2>&1 && notify-send "Night light" "$*"
+}
+
+# True if a redshift process runs. A stopped process that is not yet removed
+# (state Z in /proc on Linux) does not count.
+running() {
+  local pid st
+  for pid in $(pgrep -u "$uid" -x redshift 2>/dev/null); do
+    if [ -r "/proc/$pid/stat" ]; then
+      st=
+      read -r _ _ st _ 2>/dev/null < "/proc/$pid/stat"
+      [ "$st" = Z ] && continue
+    fi
+    return 0
+  done
+  return 1
+}
+
+state() {
+  # If redshift does not run, the screen has normal colors.
+  if running; then
+    cat "$STATE_FILE" 2>/dev/null || echo on
+  else
+    echo off
+  fi
+}
+
+minutes() { local h=${1%%:*} m=${1##*:}; echo $((10#$h * 60 + 10#$m)); }
+
+hhmm() { printf '%02d:%02d' $(($1 / 60)) $(($1 % 60)); }
+
+is_night() {
+  local now s r
+  now=$(minutes "$(date +%H:%M)")
+  s=$(minutes "$SUNSET")
+  r=$(minutes "$SUNRISE")
+  if (( s > r )); then
+    (( now >= s || now < r ))
+  else
+    (( now >= s && now < r ))
+  fi
+}
+
+warm_now() {
+  case $(state) in
+    on)   return 0 ;;
+    auto) is_night ;;
+    *)    return 1 ;;
+  esac
+}
+
+stop_redshift() {
+  local i=0
+  pkill -u "$uid" -x redshift 2>/dev/null || return 0
+  # Wait until it is gone (it puts the old gamma back when it stops).
+  while (( i++ < 30 )); do
+    running || return 0
+    sleep 0.1
+  done
+  pkill -KILL -u "$uid" -x redshift 2>/dev/null
+  sleep 0.1
+}
+
+reset_screen() { redshift -m randr -x >/dev/null 2>&1; }
+
+# start_redshift DAY_TEMPERATURE
+start_redshift() {
+  local s r dusk dawn i=0
+  s=$(minutes "$SUNSET")
+  r=$(minutes "$SUNRISE")
+  # redshift needs dawn before dusk in one day (no times across midnight).
+  if (( r >= s )); then
+    say "SUNRISE ($SUNRISE) must be before SUNSET ($SUNSET)"
+    return 1
+  fi
+  if (( r - FADE >= 0 && s + FADE <= 1439 )); then
+    dawn="$(hhmm $((r - FADE)))-$(hhmm "$r")"
+    dusk="$(hhmm "$s")-$(hhmm $((s + FADE)))"
+  else
+    dawn=$(hhmm "$r")   # no slow change
+    dusk=$(hhmm "$s")
+  fi
+  # fade=0: on/off changes at once. The slow change at SUNSET and SUNRISE
+  # comes from the dusk-time and dawn-time ranges, not from "fade".
+  # The fixed times also mean that redshift needs no location.
+  cat > "$CONF" <<EOF
+; written by nightlight; it writes this file again on each "on" or "auto"
+[redshift]
+temp-day=$1
+temp-night=$WARM
+fade=0
+dawn-time=$dawn
+dusk-time=$dusk
+adjustment-method=randr
+EOF
+  stop_redshift
+  # Normal gamma first: redshift puts back the gamma it found when it stops.
+  reset_screen
+  # -P: start from normal gamma, not from what is on the screen now.
+  # trap '' HUP: it keeps running when the terminal that started it closes.
+  ( trap '' HUP; exec redshift -c "$CONF" -P ) </dev/null >"$LOG" 2>&1 &
+  # A bad config or no X display stops redshift at once.
+  while (( i++ < 5 )); do
+    sleep 0.1
+    running || { say "redshift stopped: $(head -n 2 "$LOG" | tr '\n' ' ')"; return 1; }
+  done
+}
+
+do_on()   { start_redshift "$WARM" && echo on > "$STATE_FILE"; }
+do_auto() { start_redshift 6500 && echo auto > "$STATE_FILE"; }
+do_off()  { stop_redshift; reset_screen; echo off > "$STATE_FILE"; }
+
+if ! command -v redshift >/dev/null 2>&1; then
+  case "${1:-toggle}" in
+    status) echo false; exit 0 ;;
+    xmobar) exit 0 ;;   # no bar item without redshift
+  esac
+  say "redshift is not installed (Alpine: doas apk add redshift)"
+  exit 1
+fi
+
+case "${1:-toggle}" in
+  on)     do_on ;;
+  off)    do_off ;;
+  auto)   do_auto ;;
+  init)   do_auto ;;
+  toggle)
+    # Go by what you see: a warm screen goes off, a normal screen goes warm.
+    if warm_now; then do_off; else do_on; fi ;;
+  status)
+    if warm_now; then echo true; else echo false; fi ;;
+  xmobar)
+    # Text like the other items in the bar. xmobar runs the actions with sh.
+    # shellcheck disable=SC2016  # the backticks are for xmobar, not the shell
+    printf '<action=`nightlight toggle` button=1><action=`nightlight auto` button=3>Night: %s</action></action>\n' "$(state)" ;;
+  *)
+    echo "usage: nightlight on|off|auto|toggle|init|status|xmobar" >&2
+    exit 2 ;;
+esac

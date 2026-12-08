@@ -33,6 +33,12 @@ else
   xsetroot -solid '#0b0b0b'
 fi
 
+# Night light: warm screen from 20:00 to 06:00 (bin/nightlight, redshift).
+# Super+n toggles it, Super+Shift+n goes back to auto. Not started where
+# redshift is not installed (no message at each login there).
+command -v redshift >/dev/null 2>&1 && [ -x "$dots/bin/nightlight" ] &&
+  "$dots/bin/nightlight" init &
+
 # Compositor (stops video tearing). Remove if it causes issues.
 run picom --backend glx --vsync
 

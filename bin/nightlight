@@ -12,6 +12,12 @@
 #   nightlight waybar   JSON for the waybar module
 set -u
 
+# X11 (xmonad on the gram): the same commands with redshift, in nightlight-x11
+# next to this file (the real file, if ~/.local/bin/nightlight is a link).
+if [ -z "${WAYLAND_DISPLAY:-}" ] && [ -n "${DISPLAY:-}" ]; then
+  exec "$(dirname "$(readlink -f "$0")")/nightlight-x11" "$@"
+fi
+
 # quick-settings.sh copied these values from your GNOME Night Light settings
 # when it could. Change them here if you want. No restart is necessary for
 # "on". For "auto", run: nightlight auto

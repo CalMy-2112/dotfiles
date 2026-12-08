@@ -92,6 +92,13 @@ status_volume() {
     }'
 }
 
+status_night() {
+  # "Night: on|auto|off" from bin/nightlight (not in Qubes' bar; like the
+  # waybar item on Hyprland). Left click: toggle, right click: auto.
+  # Left out if nightlight or redshift is not installed.
+  command -v nightlight >/dev/null 2>&1 && nightlight xmobar 2>/dev/null
+}
+
 # FreeBSD (the Panasonic) has no /sys or /proc/net/wireless and no
 # PulseAudio, so these items read sysctl, ifconfig, wpa_cli and mixer.
 # Same output as above.
@@ -160,7 +167,11 @@ while true; do
       [ -n "$item" ] && heavy+=("$item")
     done
   fi
-  items=("${heavy[@]}" "$(date '+%Y-%m-%d %H:%M:%S')")
+  # Night light every second, so a click or Super+n shows at once.
+  night=$(status_night)
+  items=("${heavy[@]}")
+  [ -n "$night" ] && items+=("$night")
+  items+=("$(date '+%Y-%m-%d %H:%M:%S')")
 
   line=""
   for item in "${items[@]}"; do

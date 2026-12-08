@@ -117,6 +117,11 @@ myKeys =
   , ("M-<Tab>",      toggleWS)                -- jump to previous workspace
   , ("M-S-t",        withFocused $ windows . W.sink)  -- re-tile a floating window
 
+  -- night light (bin/nightlight, redshift), as on Hyprland and Qubes i3.
+  -- Super+n replaces the default "refresh" (rarely needed; Super+q also does it).
+  , ("M-n",          spawn "nightlight toggle")
+  , ("M-S-n",        spawn "nightlight auto")
+
   -- screenshots
   , ("M-S-s",        spawn "flameshot gui")
   , ("<Print>",      spawn "flameshot gui")

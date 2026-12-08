@@ -26,3 +26,4 @@ unset -f _path_prepend
 export PATH
 
 [ -f "$HOME/.ghcup/env" ] && . "$HOME/.ghcup/env" # ghcup-env
+. "$HOME/.cargo/env"

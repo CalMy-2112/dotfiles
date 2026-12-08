@@ -14,7 +14,7 @@ xsetroot -cursor_name left_ptr
 # systemd, so start it here (pipewire, wireplumber and pipewire-pulse).
 # It needs XDG_RUNTIME_DIR, which ~/.xinitrc makes sure of.
 if [ ! -d /run/systemd/system ] && [ -x /usr/libexec/pipewire-launcher ] &&
-   ! pgrep -u "$(id -u)" -x pipewire >/dev/null; then
+  ! pgrep -u "$(id -u)" -x pipewire >/dev/null; then
   /usr/libexec/pipewire-launcher &
 fi
 
@@ -26,7 +26,7 @@ command -v gsettings >/dev/null 2>&1 &&
   gsettings set org.gnome.desktop.interface color-scheme prefer-dark 2>/dev/null
 
 # Wallpaper from the repo's wallpapers/ folder
-wall="$dots/wallpapers/hyprland-girl.jpg"
+wall="$dots/wallpapers/Prestige_Veiled_Lady_Morgana.jpg"
 if [ -f "$wall" ]; then
   feh --no-fehbg --bg-fill "$wall"
 else
@@ -42,9 +42,12 @@ run dunst
 # Password prompts for apps that need root (software updater, etc.)
 # The path is Ubuntu's, then Alpine's, then FreeBSD's.
 for agent in /usr/lib/policykit-1-gnome/polkit-gnome-authentication-agent-1 \
-             /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1 \
-             /usr/local/libexec/polkit-gnome-authentication-agent-1; do
-  [ -x "$agent" ] && { "$agent" & break; }
+  /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1 \
+  /usr/local/libexec/polkit-gnome-authentication-agent-1; do
+  [ -x "$agent" ] && {
+    "$agent" &
+    break
+  }
 done
 
 # Lock screen: xscreensaver locks after 10 min idle, on suspend, and on
@@ -67,11 +70,12 @@ if [ ! -d /run/systemd/system ] && command -v playerctl >/dev/null 2>&1; then
       xscreensaver-command -time 2>/dev/null | grep -q 'non-blanked' || continue
       for p in $(playerctl -l 2>/dev/null); do
         case $p in
-          firefox*|librewolf*|chromium*|brave*|vivaldi*|mpv*|vlc*|celluloid*|haruna*)
-            if [ "$(playerctl -p "$p" status 2>/dev/null)" = Playing ]; then
-              xscreensaver-command -deactivate >/dev/null 2>&1
-              break
-            fi ;;
+        firefox* | librewolf* | chromium* | brave* | vivaldi* | mpv* | vlc* | celluloid* | haruna*)
+          if [ "$(playerctl -p "$p" status 2>/dev/null)" = Playing ]; then
+            xscreensaver-command -deactivate >/dev/null 2>&1
+            break
+          fi
+          ;;
         esac
       done
     done
